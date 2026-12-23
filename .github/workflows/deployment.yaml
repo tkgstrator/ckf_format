@@ -1,0 +1,136 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+
+# Must differ from the group computed inside integration.yaml ("<workflow>-<event>-<ref>"), otherwise
+# the called workflow would cancel its own caller.
+concurrency:
+  group: "release-${{ github.ref }}"
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Name of the compiled binary (the `[[bin]]` / package name in Cargo.toml).
+  BIN_NAME: ckf
+
+jobs:
+  integration:
+    name: Integration
+    uses: ./.github/workflows/integration.yaml
+    with:
+      lint-commits: false
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: integration
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            os: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify Cargo.toml version matches tag
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          actual="$(python3 - <<'PY'
+          import tomllib
+          with open("Cargo.toml", "rb") as f:
+              data = tomllib.load(f)
+          pkg = data.get("package", {}).get("version")
+          ws = data.get("workspace", {}).get("package", {}).get("version")
+          print(pkg if isinstance(pkg, str) else (ws or ""))
+          PY
+          )"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Cargo.toml version '$actual' does not match tag '$GITHUB_REF_NAME'"
+            exit 1
+          fi
+
+      - name: Verify tag commit is on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          default_branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/${default_branch}...${GITHUB_SHA}" --jq .status)"
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::Tag commit $GITHUB_SHA is not reachable from '$default_branch' (compare status: $status)"
+            exit 1
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Smoke test
+        run: ./target/${{ matrix.target }}/release/${BIN_NAME} --version
+
+      - name: Package
+        run: |
+          name="${BIN_NAME}-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p dist
+          tar -czf "dist/${name}.tar.gz" -C "target/${{ matrix.target }}/release" "${BIN_NAME}"
+          (cd dist && shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release-${{ github.run_id }}
+
+      - name: Combine and verify checksums
+        working-directory: ${{ runner.temp }}/release-${{ github.run_id }}
+        run: |
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Create GitHub Release
+        working-directory: ${{ runner.temp }}/release-${{ github.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --verify-tag \
+            --generate-notes \
+            "${flags[@]}" \
+            ./*.tar.gz SHA256SUMS

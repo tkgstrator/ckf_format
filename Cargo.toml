@@ -1,0 +1,32 @@
+[package]
+name = "ckf"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Compact Kifu Format v1 (CKF) decoder and encoder with JKF conversion"
+license = "MIT"
+repository = "https://github.com/tkgstrator/ckf_format"
+keywords = ["shogi", "kifu", "jkf", "ckf"]
+categories = ["command-line-utilities", "encoding"]
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "ckf"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+brotli = "8"
+clap = { version = "4", features = ["derive"] }
+parquet = { version = "60", default-features = false }
+rayon = "1"
+rsshogi = { version = "=1.7.8", default-features = false, features = ["position-serialization"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
