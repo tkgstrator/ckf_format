@@ -12,6 +12,7 @@ use anyhow::{Context, Error, Result, anyhow};
 use parquet::data_type::ByteArray;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
+use super::no_panic;
 use super::output::Output;
 use crate::compress::{MAX_BROTLI_INPUT, decode_to_jkf};
 
@@ -128,7 +129,7 @@ fn convert(chunk: &[Item]) -> Converted {
     let mut lines = Vec::new();
     for item in chunk {
         let start = lines.len();
-        if let Err(err) = convert_item(item, &mut lines) {
+        if let Err(err) = no_panic(|| convert_item(item, &mut lines)) {
             lines.truncate(start);
             let error = err.context(format!("{}: row {}", item.path.display(), item.row));
             return Converted { lines, error: Some(error) };

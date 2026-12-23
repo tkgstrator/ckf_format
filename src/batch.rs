@@ -9,10 +9,11 @@ mod shard;
 
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use output::Output;
 use pipeline::{Item, Pipeline, Source};
@@ -59,9 +60,11 @@ fn read_all(inputs: &[PathBuf], kinds: &[Kind], pipeline: &mut Pipeline) -> Resu
             Kind::Parquet => {
                 // push の失敗は以前のファイルの行かもしれないので、このファイルの読み込みエラーと区別する。
                 let mut pushed = Ok(());
-                let read = shard::read(path, |row, value| {
-                    pushed = pipeline.push(Item { path: Arc::clone(&shared), row, source: Source::Value(value) });
-                    if pushed.is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+                let read = no_panic(|| {
+                    shard::read(path, |row, value| {
+                        pushed = pipeline.push(Item { path: Arc::clone(&shared), row, source: Source::Value(value) });
+                        if pushed.is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+                    })
                 });
                 pushed?;
                 read.with_context(|| path.display().to_string())?;
@@ -69,4 +72,9 @@ fn read_all(inputs: &[PathBuf], kinds: &[Kind], pipeline: &mut Pipeline) -> Resu
         }
     }
     Ok(())
+}
+
+/// 壊れた入力で依存クレートが panic しても、位置情報を付けられる通常のエラーにする。
+fn no_panic<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| Err(anyhow!("decoder panicked on corrupt input")))
 }
