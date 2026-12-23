@@ -25,7 +25,7 @@ JKF → CKF の変換は、**復元した JKF が元の JSON 値と一致する*
 
 - `from` がある手は盤上の手。`promote: true` なら成り。`to` が無く `same: true` なら直前の移動先
 - `from` が無い手は駒打ち。`relative` は無しか `"H"` のみ受け付ける
-- `time` は `{h?, m, s}` を秒に換算する
+- `time.now` は `{h?, m, s}` を秒に換算する
 - 復元時の `piece`・`capture`・`promote: false`（成れるのに成らない）・`relative` は、
   開始局面から手順を再生して tsshogi と同じ規則で求める
 - `time.total` は同じ側の消費時間の累計

@@ -118,7 +118,7 @@ code = 13122 + piece * 81 + to
 開始局面から手順を再生して求めます。
 
 CKF は手順の合法性を保証しません。バイナリのデコードはコードの値域だけを検査します。
-参照実装の JKF 復元がエラーにするのは、移動元が空、成れない駒の成り、駒がある升への打ち
+参照実装の JKF 復元がエラーにするのは、移動元が空、成れない駒の成り、駒があるマスへの打ち
 の 3 つです。相手の駒を動かす手、駒の利きに無い移動、持っていない駒を打つ手などは
 受け付けるため、合法な棋譜が必要な利用側は自分で検証してください。
 
@@ -192,14 +192,14 @@ flags bit 2 が 1 のとき、末尾に `varint バイト長 + UTF-8 JSON` を�
 
 エンコーダは、`i` が 3 フィールド SFEN（盤面・手番・持ち駒。手数なし）で、
 HCP に詰めて戻した文字列が完全一致する場合に HCP を使います。
-このとき wire の extra から `i` を除き、他のキーが無ければ extra セクション自体を省略します。
+このときワイヤ上の extra から `i` を除き、他のキーが無ければ extra セクション自体を省略します。
 それ以外は `i` のまま保存します。
 
 デコーダは HCP を SFEN に戻して `extra.i` に入れます。利用側からは 2 つの表現を区別する必要がありません。
 bit 4 = 1 の場合、次はエラーです。
 
 - 32 バイトに満たない、または HCP が不正
-- wire の extra が JSON オブジェクトでない、空オブジェクト、または `i` を含む
+- ワイヤ上の extra（bit 2 = 1）が JSON オブジェクトでない、空オブジェクト、または `i` を含む
 
 ## 7. 結果コード
 
@@ -207,11 +207,11 @@ bit 4 = 1 の場合、次はエラーです。
 |---|---|---|---|
 | 0 | SENTE_WIN_CHECKMATE | 11 | GOTE_WIN_ILLEGAL_MOVE |
 | 1 | SENTE_WIN_TORYO（投了） | 12 | GOTE_WIN_ILLEGAL_ACTION |
-| 2 | SENTE_WIN_TIMEOUT | 13 | GOTE_WIN_KACHI（入玉宣言） |
+| 2 | SENTE_WIN_TIMEOUT | 13 | GOTE_WIN_KACHI |
 | 3 | SENTE_WIN_DISCONNECT | 14 | DRAW_SENNICHITE（千日手） |
 | 4 | SENTE_WIN_ILLEGAL_MOVE | 15 | DRAW_JISHOGI（持将棋） |
 | 5 | SENTE_WIN_ILLEGAL_ACTION | 16 | DRAW_HIKIWAKE |
-| 6 | SENTE_WIN_KACHI | 17 | DRAW_MAX_MOVES |
+| 6 | SENTE_WIN_KACHI（入玉宣言） | 17 | DRAW_MAX_MOVES |
 | 7 | GOTE_WIN_CHECKMATE | 18 | DRAW_CHUDAN（中断） |
 | 8 | GOTE_WIN_TORYO | 19 | DRAW_MATTA（待った） |
 | 9 | GOTE_WIN_TIMEOUT | 20 | DRAW_ILLEGAL_MOVE |

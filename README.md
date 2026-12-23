@@ -11,7 +11,7 @@
 - JKF のヘッダ・コメント・分岐は差分だけを付加し、元の JSON 値を復元できる
 - 全体を Brotli で圧縮して保存する
 - 正規形を検証し、不正な入力はエラーにする
-- 複数の `.ckf`・Parquet を並列に変換し、JKF の JSONL を出力できる（`ckf batch`）
+- 複数の `.ckf`・`.parquet` を並列に変換し、JKF の JSONL を出力できる（`ckf batch`）
 
 ## クイックスタート
 
